@@ -55,8 +55,11 @@ async function createFigure(image, file) {
   const alt = String(image.properties?.alt ?? "");
   const dimensions = await getImageDimensions(src, file);
 
+  const { title, ...restImageProperties } = image.properties ?? {};
+  const sourceUrl = /^https?:\/\//.test(String(title ?? "")) ? String(title) : undefined;
+
   const imageProperties = {
-    ...image.properties,
+    ...(sourceUrl ? restImageProperties : image.properties),
     loading: image.properties?.loading ?? "lazy",
     decoding: image.properties?.decoding ?? "async",
   };
@@ -97,7 +100,7 @@ async function createFigure(image, file) {
       type: "element",
       tagName: "figcaption",
       properties: {},
-      children: [{ type: "text", value: alt }],
+      children: createCaptionChildren(alt, sourceUrl),
     });
   }
 
@@ -109,6 +112,24 @@ async function createFigure(image, file) {
     },
     children,
   };
+}
+
+// An image title that is a URL links the "Photo: <credit>" part of the caption.
+function createCaptionChildren(alt, sourceUrl) {
+  const match = sourceUrl && alt.match(/^(.*Photo: )(.+?)(\.?)$/);
+  if (!match) return [{ type: "text", value: alt }];
+
+  const [, before, credit, after] = match;
+  return [
+    { type: "text", value: before },
+    {
+      type: "element",
+      tagName: "a",
+      properties: { href: sourceUrl, rel: ["noopener"], target: "_blank" },
+      children: [{ type: "text", value: credit }],
+    },
+    { type: "text", value: after },
+  ];
 }
 
 async function getImageDimensions(src, file) {
