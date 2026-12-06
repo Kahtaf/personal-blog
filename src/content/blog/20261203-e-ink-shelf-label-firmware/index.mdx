@@ -1,0 +1,73 @@
+---
+title: "Codex Helped Me Flash Custom Firmware on an E-Ink Shelf Label"
+seoTitle: "E-Ink Shelf Label Firmware: Codex and Raspberry Pi"
+description: "I identified a SOLUM e-ink shelf label from its FCC ID, flashed custom OpenDisplay firmware with Codex, and built an LLM usage dashboard over Bluetooth."
+date: "Dec 03 2026"
+image: "./e-ink-shelf-label-dashboards.jpg"
+---
+
+**TL;DR:** I turned a used grocery store e-ink shelf label into a dashboard for my LLM usage limits. Codex identified the exact tag from its FCC ID, added support for its panel to the open-source [OpenDisplay](https://opendisplay.org/) firmware, and drove a Raspberry Pi to flash it, after I soldered some wires to the display. I was surprised by how much it figured out on its own.
+
+The tag now runs on my desk and updates over Bluetooth. The board profile is in [an upstream PR](https://github.com/OpenDisplay/Firmware_Unified/pull/125).
+
+## Identifying the e-ink shelf label
+
+An electronic shelf label, or ESL, is the small battery-powered e-paper display that grocery stores use in place of paper price tags. I had a few of these lying around and wondered if I could repurpose them.
+
+![A grocery store e-ink shelf label under a row of honey. Photo: Surrey Now-Leader.](./grocery-store-e-ink-shelf-label.jpg "https://surreynowleader.com/2026/01/30/all-grocery-stores-need-to-show-unit-pricing-surrey-mps-bill-urges/")
+
+My first message to Codex was photos of the tag's front and back and one sentence: "can you help me identify this ESL."
+
+Codex used the CR2450 coin cell as a ruler, compared it to the screen and housing, narrowed the panel to about 2.9 inches, and guessed a Newton Lite from SOLUM, one of the big ESL makers. Then it asked for a close-up of the FCC ID on the back plate.
+
+The back plate read `2afwn elo29h4wrc`. Codex checked [the FCC filing](https://fccid.io/2AFWN-EL029H4WRC), worked out that the character after `EL` was a zero, and came back with the exact model: SOLUM Newton Lite 2.9, `EL029H4WRC`, FCC ID `2AFWN-EL029H4WRC`. The tag has a 384 × 168 black, white, and yellow panel, a Silicon Labs BG22, and one CR2450 cell. The filing also had the user manual and internal board photos.
+
+![The SOLUM tag's circuit board, showing the Silicon Labs BG22 and programming pads.](./solum-e-ink-shelf-label-circuit-board.jpg)
+
+## The first firmware it found was for the wrong chip
+
+Codex found a GitHub project that had turned the same `EL029H4WRC` into a conference badge, and built a full firmware image, flashing setup, and Bluetooth sender for that project's Nordic nRF52811. Its own setup instructions said to photograph the board before applying power. I did, and the reply was immediate: "Your board is marked SILABS and the chip reads BG22. The Nordic firmware I prepared targets a different processor. Keep the tag unpowered for now." Same product number, different revision, different silicon.
+
+That photo cost nothing and saved the build. Put a cheap check like that before anything irreversible, and the model will happily run it.
+
+Codex switched to OpenDisplay, which already runs on BG22 tags but had no driver for this panel. Adding that driver became the real firmware work.
+
+## Wiring the tag to a Raspberry Pi
+
+I soldered four wires from the tag's programming pads to an old Raspberry Pi 1 I had lying around: 3.3 V, ground, clock, and data. The coin cell stayed out; the Pi supplied power. That gave Codex a Serial Wire Debug connection to the chip.
+
+![The Raspberry Pi 1 and the e-ink tag, wired for debugging.](./raspberry-pi-e-ink-shelf-label-wiring.jpg)
+
+![The wiring diagram Codex generated in T3 Code, which renders rich HTML responses: Raspberry Pi 1 pins 1, 6, 23, and 24 to the tag's VDD, GND, CLK, and DIO pads.](./raspberry-pi-e-ink-shelf-label-wiring-diagram.png)
+
+Codex could drive the Pi over SSH. It could run OpenOCD, read the chip's debug ID, erase the flash, write firmware, read it back, and compare checksums. Its first successful read returned the chip's ARM debug-port ID, `0x6BA02477`.
+
+## The erase and the stop rule
+
+The chip was debug-locked at the factory. Unlocking it required a mass erase, which would delete the only copy of the factory firmware. There was no going back. Codex stopped and asked. I said yes. It erased the chip, read the 1,024-byte user-data page that survives a mass erase, read it a second time to confirm, and saved a copy. The factory application was gone.
+
+You can tell your agent: ask before anything you cannot undo, and carry through everything else.
+
+## The flash that only looked successful
+
+After the first flash, Codex reported "Wireless updates are working." The screen still showed the factory barcode. The tag had accepted every Bluetooth write without redrawing the panel; the fix was to use the panel's own full-refresh sequence.
+
+Codex had confirmation from every system it could reach and none from the one that mattered. You are the sensor for everything the model cannot instrument, so be specific: "the screen still shows the old barcode" beats "it's not working."
+
+## Building the LLM limits dashboard
+
+Once the tag ran OpenDisplay and could receive images over Bluetooth, I needed an app to send it updates on a schedule.
+
+The dashboard runs on a Mac mini. Every ten minutes, a small Node.js job reads live quota data from [T3 Code](https://t3.codes/), the desktop app I use to run coding agents, renders a 384 × 168 PNG, and hands it to a local Bluetooth sender. The sender uploads the frame only when the visible values or reset times change.
+
+![The final LLM limits dashboard as rendered for the 384 × 168 e-ink panel.](./llm-usage-dashboard-e-ink.png)
+
+## What I learned about Codex and hardware
+
+I'm not an expert on e-paper or device firmware. I wanted to see how far an LLM could carry a hardware project.
+
+Further than I expected. Codex could hold the FCC filing, the datasheet, the driver source, and the Bluetooth protocol in context at once, and change course to a different chip as soon as a photo showed it was wrong. But it could not see the screen. Every time the physical world mattered, the loop closed through me. I suppose I could have pointed a webcam at the tag to give Codex eyes, and taken myself out of the loop once everything was wired up.
+
+![The finished pair: the LLM limits dashboard on top, a weather dashboard below.](./e-ink-shelf-label-dashboards.jpg)
+
+If you have an old hardware project you've been putting off, dig it out. Give your LLM the part number, a debugger it can drive, and a way to check its own work in the physical world, whether that is a camera or a clear description from you. It will figure out more on its own than you expect.

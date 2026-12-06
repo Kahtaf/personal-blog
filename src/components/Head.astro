@@ -16,6 +16,7 @@ import { getOgImagePath } from "@lib/og-path";
 
 interface Props {
   title: string;
+  schemaTitle?: string;
   description: string;
   image?: string;
   type?: "website" | "article";
@@ -28,7 +29,7 @@ interface Props {
 const canonicalURL = new URL(Astro.url.pathname, Astro.site);
 const defaultImage = getOgImagePath(Astro.url.pathname);
 
-const { title, description, image = defaultImage, type = "website", publishDate, author, page, noindex } = Astro.props;
+const { title, schemaTitle = title, description, image = defaultImage, type = "website", publishDate, author, page, noindex } = Astro.props;
 const imageURL = new URL(image, Astro.site);
 ---
 
@@ -86,7 +87,7 @@ const imageURL = new URL(image, Astro.site);
 )}
 
 <!-- Structured Data -->
-<JsonLd type={type} title={title} description={description} url={Astro.url} image={image} publishDate={publishDate} author={author} page={page} />
+<JsonLd type={type} title={schemaTitle} description={description} url={Astro.url} image={image} publishDate={publishDate} author={author} page={page} />
 
 <ClientRouter  />
 
